@@ -4,7 +4,7 @@
 
 AGNT is an Electron-based desktop AI agent framework for building, deploying, and orchestrating intelligent workflows. It combines a Vue.js frontend, Express.js backend, and Electron shell to provide a cross-platform desktop application for managing AI agents, workflows, and plugins.
 
-**Version**: 0.3.7
+**Version**: 0.3.8
 **Platform**: Windows, macOS, GNU/Linux
 **Website**: https://agnt.gg
 **Author**: Nathan Wilbanks
@@ -12,14 +12,14 @@ AGNT is an Electron-based desktop AI agent framework for building, deploying, an
 ### Local-First Architecture
 
 **AGNT is designed for:**
-- ✅ Single users - Personal desktop or laptop
-- ✅ Families - Shared Docker backend across household
-- ✅ Small teams - 2-10 people in same organization
+- Single users - Personal desktop or laptop
+- Families - Shared Docker backend across household
+- Small teams - 2-10 people in same organization
 
 **NOT designed for:**
-- ❌ Multi-tenant SaaS - Hundreds of unrelated users
-- ❌ Public hosting - Each org self-hosts their own
-- ❌ Large enterprises - 50+ concurrent users
+- Multi-tenant SaaS - Hundreds of unrelated users
+- Public hosting - Each org self-hosts their own
+- Large enterprises - 50+ concurrent users
 
 **Why?** Uses SQLite (local database) and broadcasts real-time updates to all connected clients. Perfect for trusted groups sharing a workspace, not for isolating thousands of separate users.
 
@@ -32,31 +32,59 @@ AGNT is an Electron-based desktop AI agent framework for building, deploying, an
 - **State Management**: Vuex
 - **Database**: SQLite3 (local storage)
 - **Testing**: Playwright (E2E)
+- **Build Automation**: Makefile + electron-builder
 
 ### Application Structure
 ```
-┌─────────────────────────────────────┐
-│   Electron Main Process (main.js)   │
-│   - Window management                │
-│   - IPC handlers                     │
-│   - Auto-update system               │
-└─────────────────────────────────────┘
-            ↕ IPC (preload.js)
-┌─────────────────────────────────────┐
-│   Backend Server (Express on 3333)  │
-│   - REST API routes                  │
-│   - Plugin system                    │
-│   - Workflow engine                  │
-│   - AI provider integrations         │
-└─────────────────────────────────────┘
-            ↕ HTTP/WebSocket
-┌─────────────────────────────────────┐
-│   Frontend (Vue.js)                  │
-│   - Agent UI                         │
-│   - Workflow designer                │
-│   - Plugin marketplace               │
-└─────────────────────────────────────┘
++-------------------------------------+
+|   Electron Main Process (main.js)   |
+|   - Window management               |
+|   - IPC handlers                    |
+|   - Auto-update system              |
+|   - Lite mode detection             |
++-------------------------------------+
+            | IPC (preload.js)
++-------------------------------------+
+|   Backend Server (Express on 3333)  |
+|   - REST API routes                 |
+|   - Plugin system                   |
+|   - Workflow engine                 |
+|   - AI provider integrations        |
+|   - MCP client integration          |
+|   - Goals system                    |
+|   - Real-time streaming (Socket.io) |
++-------------------------------------+
+            | HTTP/WebSocket
++-------------------------------------+
+|   Frontend (Vue.js)                 |
+|   - Agent UI                        |
+|   - Workflow designer               |
+|   - Goals management                |
+|   - Plugin marketplace              |
+|   - MCP server configuration        |
++-------------------------------------+
 ```
+
+## Build Variants
+
+AGNT offers two build variants for both Docker and Electron deployments:
+
+### Full Version
+- Includes Chromium for browser automation
+- Docker image: ~1.5GB
+- Electron installer: ~150-200MB
+- Features: All features including Puppeteer/Playwright web scraping, screenshots, HTML-to-PDF
+
+### Lite Version
+- No browser automation (52% smaller)
+- Docker image: ~715MB
+- Electron installer: ~80-120MB
+- Features: All core features (AI agents, workflows, plugins, API integrations)
+- Missing: Browser automation, web scraping, screenshot capture
+
+**Environment Variable**: `AGNT_LITE_MODE=true` enables lite mode
+
+See `docs/LITE_MODE.md` for developer implementation guide.
 
 ## Development Workflow
 
@@ -85,6 +113,11 @@ cd frontend && npm run build && cd ..
 npm start
 ```
 
+**Lite Mode** (development):
+```bash
+npm run start:lite   # Start Electron in lite mode
+```
+
 ### User Manages Dev Server
 - **DO NOT** start/stop the frontend dev server automatically
 - User controls `npm run dev` in a separate terminal
@@ -95,46 +128,107 @@ npm start
 
 ```
 /
-├── main.js                    # Electron main process entry
-├── preload.js                 # IPC bridge for renderer
-├── package.json               # Root project config
-├── .env.example               # Environment template
-│
-├── backend/                   # Express.js backend server
-│   ├── server.js              # Server entry (port 3333)
-│   ├── src/
-│   │   ├── routes/            # API route handlers
-│   │   ├── services/          # Business logic
-│   │   ├── models/            # Data models
-│   │   ├── plugins/           # Plugin management
-│   │   ├── tools/             # Built-in workflow tools
-│   │   ├── workflow/          # Workflow engine
-│   │   ├── stream/            # WebSocket streaming
-│   │   └── utils/             # Utilities
-│   └── plugins/
-│       ├── dev/               # Plugin development
-│       ├── plugin-builds/     # Built .agnt packages
-│       └── installed/         # User-installed plugins
-│
-├── frontend/                  # Vue.js frontend app
-│   ├── src/
-│   │   ├── views/             # Page components
-│   │   ├── components/        # Reusable components
-│   │   ├── store/             # Vuex state management
-│   │   ├── services/          # API client services
-│   │   └── router/            # Vue Router config
-│   ├── dist/                  # Build output (served by Electron)
-│   └── package.json           # Frontend dependencies
-│
-├── build/                     # Electron builder resources
-│   ├── icon.ico               # Windows icon
-│   ├── icon.icns              # macOS icon
-│   ├── icons/                 # GNU/Linux icons
-│   └── installer.nsh          # NSIS installer config
-│
-├── tests/                     # Playwright E2E tests
-├── docs/                      # Documentation
-└── scripts/                   # Build scripts
+|-- main.js                    # Electron main process entry
+|-- preload.js                 # IPC bridge for renderer
+|-- package.json               # Root project config
+|-- Makefile                   # Build automation (Docker + Electron)
+|-- Dockerfile                 # Full Docker image
+|-- Dockerfile.lite            # Lite Docker image
+|-- docker-compose.yml         # Full Docker compose
+|-- docker-compose.lite.yml    # Lite Docker compose
+|-- docker-compose.both.yml    # Run both simultaneously
+|-- .env.example               # Environment template
+|
+|-- backend/                   # Express.js backend server
+|   |-- server.js              # Server entry (port 3333)
+|   |-- src/
+|   |   |-- routes/            # API route handlers
+|   |   |   |-- AgentRoutes.js
+|   |   |   |-- WorkflowRoutes.js
+|   |   |   |-- GoalRoutes.js
+|   |   |   |-- MCPRoutes.js
+|   |   |   |-- StreamRoutes.js
+|   |   |   |-- OrchestratorRoutes.js
+|   |   |   |-- CustomProviderRoutes.js
+|   |   |   |-- CustomToolRoutes.js
+|   |   |   |-- WebhookRoutes.js
+|   |   |   +-- ... (19 route files)
+|   |   |-- services/          # Business logic
+|   |   |   |-- OrchestratorService.js   # AI orchestration (57KB)
+|   |   |   |-- GoalService.js           # Goal management
+|   |   |   |-- MCPService.js            # MCP server management
+|   |   |   |-- ai/                      # AI provider services
+|   |   |   |-- goal/                    # Goal processing
+|   |   |   +-- orchestrator/            # Orchestrator subsystem
+|   |   |-- models/            # Data models
+|   |   |   |-- AgentModel.js
+|   |   |   |-- WorkflowModel.js
+|   |   |   |-- GoalModel.js
+|   |   |   |-- TaskModel.js
+|   |   |   +-- ... (15+ models)
+|   |   |-- plugins/           # Plugin management
+|   |   |-- tools/             # Built-in workflow tools
+|   |   |   |-- ToolRegistry.js
+|   |   |   |-- SchemaValidator.js
+|   |   |   |-- toolLibrary.json
+|   |   |   |-- library/       # Tool implementations
+|   |   |   |   |-- actions/   # Action tools
+|   |   |   |   |-- triggers/  # Trigger tools
+|   |   |   |   +-- mcp/       # MCP client system
+|   |   |   +-- _docs/         # Tool development docs
+|   |   |-- workflow/          # Workflow engine
+|   |   |-- stream/            # Real-time streaming
+|   |   |   |-- StreamEngine.js  # Core streaming (67KB)
+|   |   |   +-- RunManager.js    # Execution tracking
+|   |   +-- utils/             # Utilities
+|   |       +-- liteModeHelper.js  # Lite mode utilities
+|   +-- plugins/
+|       |-- dev/               # Plugin development
+|       |-- plugin-builds/     # Built .agnt packages
+|       +-- installed/         # User-installed plugins
+|
+|-- frontend/                  # Vue.js frontend app
+|   |-- src/
+|   |   |-- views/             # Page components
+|   |   |   |-- Agents/        # Agent management
+|   |   |   |-- Chat/          # Chat interface
+|   |   |   |-- Workflows/     # Workflow list
+|   |   |   |-- WorkflowForge/ # Workflow designer
+|   |   |   |-- Goals/         # Goal management
+|   |   |   |-- Runs/          # Execution history
+|   |   |   |-- Tools/         # Tool browser
+|   |   |   |-- ToolForge/     # Tool creation
+|   |   |   |-- AgentForge/    # Agent creation
+|   |   |   |-- Marketplace/   # Plugin marketplace
+|   |   |   |-- Settings/      # App settings
+|   |   |   +-- Docs/          # In-app documentation
+|   |   |-- components/        # Reusable components
+|   |   |-- store/             # Vuex state management
+|   |   |   |-- index.js
+|   |   |   +-- features/      # Store modules (21 modules)
+|   |   |       |-- agents.js
+|   |   |       |-- workflows.js
+|   |   |       |-- goals.js (29KB)
+|   |   |       |-- goalTemplates.js (16KB)
+|   |   |       |-- mcpServers.js
+|   |   |       |-- marketplace.js (30KB)
+|   |   |       |-- pluginBuilder.js (18KB)
+|   |   |       |-- secrets.js
+|   |   |       |-- webhooks.js
+|   |   |       +-- ... (chat, tools, etc.)
+|   |   |-- services/          # API client services
+|   |   +-- router/            # Vue Router config
+|   |-- dist/                  # Build output (served by Electron)
+|   +-- package.json           # Frontend dependencies
+|
+|-- build/                     # Electron builder resources
+|-- tests/                     # Playwright E2E tests
+|-- docs/                      # Documentation
+|   |-- LITE_MODE.md           # Lite mode developer guide
+|   |-- SELF_HOSTING.md        # Docker deployment
+|   |-- MAKEFILE_GUIDE.md      # Build automation
+|   +-- ...
++-- scripts/                   # Build scripts
 ```
 
 ## Common Commands
@@ -142,23 +236,62 @@ npm start
 ### Development
 ```bash
 npm start                      # Start Electron app (dev or prod mode)
+npm run start:lite             # Start Electron in lite mode
 npm run dev                    # Start backend server only (port 3333)
 cd frontend && npm run dev     # Start frontend dev server (port 5173)
 ```
 
-### Building
+### Building (npm scripts)
 ```bash
 # Build frontend (ALWAYS do this before building Electron)
 cd frontend && npm run build && cd ..
 
-# Build Electron packages
+# Build Electron packages (Full version)
 npm run build                  # Current platform
 npm run build:win              # Windows (NSIS)
 npm run build:mac              # macOS (DMG + ZIP, x64 + ARM64)
 npm run build:linux            # GNU/Linux (AppImage, DEB, RPM)
 npm run build:all              # All platforms
 
+# Build Electron packages (Lite version)
+npm run build:lite             # Current platform
+npm run build:lite:win         # Windows
+npm run build:lite:mac         # macOS
+npm run build:lite:linux       # GNU/Linux
+npm run build:lite:all         # All platforms
+
+# Build both variants
+npm run build:both             # Both for current platform
+npm run build:both:win         # Both for Windows
+npm run build:both:mac         # Both for macOS
+npm run build:both:linux       # Both for GNU/Linux
+
 # Outputs go to dist/
+```
+
+### Building (Makefile)
+```bash
+# Docker builds
+make build-full                # Build full Docker image (~1.5GB)
+make build-lite                # Build lite Docker image (~715MB)
+make build-all                 # Build both Docker images
+
+# Docker run
+make run-full                  # Run full image (port 33333)
+make run-lite                  # Run lite image (port 3333)
+make run-both                  # Run both simultaneously
+
+# Electron builds
+make electron-build-full       # Build Electron full
+make electron-build-lite       # Build Electron lite
+make electron-build-both       # Build both variants
+
+# Management
+make stop                      # Stop all containers
+make status                    # Show container status
+make logs-full                 # View full container logs
+make logs-lite                 # View lite container logs
+make help                      # Show all available targets
 ```
 
 ### Testing
@@ -221,18 +354,106 @@ Only create commits when requested by the user. If unclear, ask first.
 - **Async/Await**: Prefer over callbacks
 - **Error Handling**: Always wrap async routes in try-catch
 - **Logging**: Use `console.log` for important events (structured logs preferred)
+- **Lite Mode**: Check `isLiteMode()` from `utils/liteModeHelper.js` before using browser features
 
 ### Frontend (Vue.js)
 - **Composition API**: Prefer over Options API for new code
 - **TypeScript**: Not currently used (JavaScript + JSDoc for types)
 - **CSS Scoped**: Use `<style scoped>` in Single File Components
 - **API Calls**: Always use services from `frontend/src/services/`
+- **State**: Use Vuex store modules in `frontend/src/store/features/`
 
 ### Plugin System
 - Plugins are `.agnt` files (ZIP archives)
 - Each plugin has `manifest.json` with tools/actions/widgets
 - Tools implement `execute(params, inputData, workflowEngine)`
+- Triggers use file-based architecture extending `BaseTrigger.js`
 - See `backend/plugins/README.md` for full docs
+
+## Key Systems
+
+### Goals System
+
+AGNT includes a multi-component goals system for creating, processing, and evaluating objectives:
+
+**Components:**
+- `GoalModel.js`, `TaskModel.js` - Data persistence
+- `GoalService.js` - Main service orchestration
+- `GoalProcessor.js` - Analyzes and breaks goals into tasks
+- `TaskOrchestrator.js` - Executes goal tasks using agents
+- `GoalEvaluator.js` - Measures success against criteria
+- `AgentTaskMatcher.js` - Matches agents to tasks
+
+**Workflow:**
+1. User creates goal (title, description, criteria)
+2. GoalProcessor analyzes and generates task breakdown
+3. TaskOrchestrator executes tasks using matched agents
+4. GoalEvaluator measures success and provides feedback
+
+### MCP Integration
+
+AGNT includes a full Model Context Protocol (MCP) client for connecting to external AI model servers:
+
+**Components:**
+```
+backend/src/tools/library/mcp/
+|-- MCPClient.js              # Core client with full protocol support
+|-- MCPDiscovery.js           # Automatic server discovery
+|-- MCPFleetManager.js        # Fleet management for scale
+|-- transports/
+|   |-- HTTPTransport.js      # HTTP/SSE transport
+|   +-- STDIOTransport.js     # Process-based transport
++-- utilities/                # Circuit breaker, backoff, etc.
+```
+
+**Features:**
+- Dual transport support (HTTP/SSE and STDIO)
+- Automatic server discovery from multiple sources
+- Fleet management for hundreds of servers
+- Connection pooling with circuit breakers
+- Full MCP protocol: Tools, Resources, Prompts, Roots, Sampling
+
+See `backend/src/tools/library/mcp/README.md` for full documentation.
+
+### Real-Time Streaming
+
+WebSocket-based real-time execution and event streaming:
+
+**Components:**
+- `StreamEngine.js` (67KB) - Core streaming infrastructure
+- `RunManager.js` - Manages execution runs
+- `realtimeSync.js` - Cross-client broadcast system
+
+**Features:**
+- Real-time workflow execution monitoring
+- Live agent chat streaming
+- Execution run tracking with history
+- WebSocket event broadcasting to all connected clients
+
+### Orchestrator Service
+
+Central AI orchestration (57KB service):
+
+**Capabilities:**
+- LLM-based agent orchestration
+- Tool execution routing to 4 executor types:
+  - Regular tools
+  - Agent tools
+  - Workflow tools
+  - Goal tools
+- Multiple chat configurations (agents, goals, workflows, orchestrator)
+- Provider-specific LLM adapters
+
+### Tool Registry System
+
+Hybrid schema loading system:
+
+- Tools can define `static schema = {...}` in implementation files
+- Falls back to `toolLibrary.json` if not defined in file
+- API endpoints for schema discovery
+- Validation during registration
+
+See `backend/src/tools/_docs/TOOL_CREATION_GUIDE.md` for creating new tools.
 
 ## Environment Variables
 
@@ -246,6 +467,9 @@ PORT=3333
 FRONTEND_DEV_URL=http://localhost:5173
 FRONTEND_DIST_URL=http://localhost:3333
 
+# Lite mode (disables browser automation)
+AGNT_LITE_MODE=false
+
 # AI Provider API Keys (optional - user configures in UI)
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
@@ -258,17 +482,18 @@ GROQ_API_KEY=
 ## Building for Distribution
 
 ### Pre-build Checklist
-1. ✅ Build frontend: `cd frontend && npm run build && cd ..`
-2. ✅ Test production mode: `npm start` (loads from `frontend/dist`)
-3. ✅ Run E2E tests: `npm run test:e2e`
-4. ✅ Update version in `package.json` (both root and frontend)
-5. ✅ Generate icons if changed: `npm run generate-icons`
+1. Build frontend: `cd frontend && npm run build && cd ..`
+2. Test production mode: `npm start` (loads from `frontend/dist`)
+3. Run E2E tests: `npm run test:e2e`
+4. Update version in `package.json` (both root and frontend)
+5. Generate icons if changed: `npm run generate-icons`
 
 ### Platform-Specific Notes
 
 **Windows**:
 - Requires `windows-build-tools` for native modules
 - Output: `dist/AGNT-{version}-win-x64.exe` (NSIS installer)
+- Lite: `dist/AGNT-Lite-{version}-win-x64.exe`
 
 **macOS**:
 - Requires Xcode Command Line Tools
@@ -283,11 +508,12 @@ GROQ_API_KEY=
 
 ### Build Outputs
 
-| Platform | Formats            | Architecture | Notes                    |
-| -------- | ------------------ | ------------ | ------------------------ |
-| Windows  | NSIS (.exe)        | x64          | One-click installer      |
-| macOS    | DMG, ZIP           | x64, ARM64   | Universal builds         |
-| GNU/Linux    | AppImage, DEB, RPM | x64          | Portable + distro pkgs   |
+| Platform  | Formats            | Architecture | Full Size   | Lite Size   |
+| --------- | ------------------ | ------------ | ----------- | ----------- |
+| Windows   | NSIS (.exe)        | x64          | ~150-200MB  | ~80-120MB   |
+| macOS     | DMG, ZIP           | x64, ARM64   | ~150-200MB  | ~80-120MB   |
+| GNU/Linux | AppImage, DEB, RPM | x64          | ~150-200MB  | ~80-120MB   |
+| Docker    | Image              | amd64, arm64 | ~1.5GB      | ~715MB      |
 
 All outputs saved to `dist/` (gitignored).
 
@@ -296,10 +522,14 @@ All outputs saved to `dist/` (gitignored).
 AGNT can run in Docker for server deployments:
 
 ```bash
-# Start with Docker Compose (use absolute path for AGNT_HOME)
+# Full version (with browser automation) - Port 33333
 AGNT_HOME=/home/youruser docker-compose up -d
 
-# Access at http://localhost:3333
+# Lite version (without browser) - Port 3333
+AGNT_HOME=/home/youruser docker-compose -f docker-compose.lite.yml up -d
+
+# Both simultaneously
+AGNT_HOME=/home/youruser docker-compose -f docker-compose.both.yml up -d
 ```
 
 **Data Directory:** `~/.agnt/data/`
@@ -313,18 +543,26 @@ See `docs/SELF_HOSTING.md` for complete Docker setup, networking, and configurat
 
 ## AI Provider Support
 
-Supported providers (9+):
-- **OpenAI**: GPT-4, GPT-4 Turbo, GPT-3.5
+Supported providers (10+):
+- **OpenAI**: GPT-4, GPT-4 Turbo, GPT-4o, GPT-3.5
 - **Anthropic**: Claude 3.5 Sonnet, Claude 3 Opus/Sonnet/Haiku
-- **Google**: Gemini Pro, Gemini Ultra
+- **Google**: Gemini Pro, Gemini Ultra, Gemini 1.5
 - **Groq**: Llama 3, Mixtral (fast inference)
 - **Cerebras**: Fast inference models
 - **DeepSeek**: DeepSeek Coder, DeepSeek Chat
 - **OpenRouter**: 100+ models
 - **Together AI**: Open source models
-- **Custom**: Any OpenAI-compatible API
+- **Grok AI**: xAI models
+- **Custom**: Any OpenAI-compatible API (user-configurable)
 
-Users configure API keys in the AGNT UI (stored locally).
+Users configure API keys in the AGNT UI (stored locally in SQLite).
+
+### Custom AI Providers
+
+Users can add custom OpenAI-compatible API endpoints:
+- `CustomProviderRoutes.js` - API endpoints
+- `CustomOpenAIProviderService.js` - Provider implementation
+- Configure via Settings > Providers in the UI
 
 ## Plugin System Architecture
 
@@ -337,11 +575,14 @@ AGNT uses a **VSCode-style plugin distribution** system:
 5. **Hot Reload**: Plugins can be installed/uninstalled without restart
 
 **Plugin Types**:
-- **Tools**: Workflow actions (API calls, data transforms, etc.)
-- **Triggers**: Workflow starters (webhooks, schedules, etc.)
+- **Tools (Actions)**: Workflow actions (API calls, data transforms, etc.)
+- **Triggers**: Workflow starters (webhooks, schedules, timers, etc.)
 - **Widgets**: UI components for workflows
 
-See `backend/plugins/README.md` for plugin development guide.
+**Browser-Dependent Plugins**:
+Mark plugins requiring browser with `requiresBrowser: true` in manifest.
+
+See `backend/plugins/README.md` and `backend/plugins/PLUGIN-DEVELOPMENT.md` for guides.
 
 ## Testing
 
@@ -391,6 +632,11 @@ See `docs/_REBUILD-INSTRUCTIONS.md` for native module rebuilding.
 2. Rebuild plugin: `node backend/plugins/build-plugin.js my-plugin`
 3. Check logs: Backend console shows plugin load errors
 
+### Lite Mode Issues
+1. Check environment: `echo $AGNT_LITE_MODE`
+2. Browser tools should return helpful error messages
+3. Use `isLiteMode()` helper in backend code
+
 ## Security Notes
 
 ### Sensitive Files (NEVER COMMIT)
@@ -408,18 +654,24 @@ See `docs/_REBUILD-INSTRUCTIONS.md` for native module rebuilding.
 - Browsers **NOT** bundled (security + size reasons)
 - Uses system-installed Chrome/Edge/Firefox
 - `PUPPETEER_SKIP_DOWNLOAD=true` in environment
+- Disabled entirely in Lite mode
 
 ## Documentation
 
-| Document                                                     | Description                  |
-| ------------------------------------------------------------ | ---------------------------- |
-| [📚 API Documentation](docs/_API-DOCUMENTATION.md)           | REST API reference           |
-| [🔨 Build Instructions](docs/_BUILD-INSTRUCTIONS.md)         | Detailed build guide         |
-| [🐧 GNU/Linux Build Guide](docs/_LINUX-BUILD-INSTRUCTIONS.md)    | GNU/Linux-specific setup         |
-| [🐳 Self-Hosting Guide](docs/SELF_HOSTING.md)                | Docker deployment & hosting  |
-| [🔌 Plugin Development](backend/plugins/README.md)           | Creating custom plugins      |
-| [🔧 Rebuild Guide](docs/_REBUILD-INSTRUCTIONS.md)            | Native module rebuilding     |
-| [🧪 Testing Instructions](docs/_TESTS_INSTRUCTIONS.md)       | E2E test setup and usage     |
+| Document                                                         | Description                  |
+| ---------------------------------------------------------------- | ---------------------------- |
+| [API Documentation](docs/_API-DOCUMENTATION.md)                  | REST API reference           |
+| [Build Instructions](docs/_BUILD-INSTRUCTIONS.md)                | Detailed build guide         |
+| [GNU/Linux Build Guide](docs/_LINUX-BUILD-INSTRUCTIONS.md)       | GNU/Linux-specific setup     |
+| [Self-Hosting Guide](docs/SELF_HOSTING.md)                       | Docker deployment & hosting  |
+| [Lite Mode Guide](docs/LITE_MODE.md)                             | Lite mode developer guide    |
+| [Makefile Guide](docs/MAKEFILE_GUIDE.md)                         | Build automation reference   |
+| [Plugin Development](backend/plugins/README.md)                  | Creating custom plugins      |
+| [Tool Creation Guide](backend/src/tools/_docs/TOOL_CREATION_GUIDE.md) | Building workflow tools |
+| [Trigger Architecture](backend/src/tools/_docs/TRIGGER_ARCHITECTURE.md) | Trigger system docs    |
+| [MCP Client Guide](backend/src/tools/library/mcp/README.md)      | MCP integration docs         |
+| [Rebuild Guide](docs/_REBUILD-INSTRUCTIONS.md)                   | Native module rebuilding     |
+| [Testing Instructions](docs/_TESTS_INSTRUCTIONS.md)              | E2E test setup and usage     |
 
 ## Meta-Instructions
 
@@ -441,11 +693,23 @@ When working on AGNT:
 ```bash
 # Development
 npm start                              # Start Electron app
+npm run start:lite                     # Start Electron in lite mode
 cd frontend && npm run dev             # Start frontend dev server
 
-# Building
+# Building (npm)
 cd frontend && npm run build && cd ..  # Build frontend
-npm run build                          # Build Electron package
+npm run build                          # Build Electron package (full)
+npm run build:lite                     # Build Electron package (lite)
+
+# Building (make)
+make build-full                        # Build Docker full image
+make build-lite                        # Build Docker lite image
+make electron-build-both               # Build both Electron variants
+
+# Running (Docker)
+make run-full                          # Run full (port 33333)
+make run-lite                          # Run lite (port 3333)
+make run-both                          # Run both simultaneously
 
 # Testing
 npm run test:e2e                       # Run E2E tests
@@ -459,7 +723,8 @@ git status                             # Check changes
 git commit -m "feat: add feature"      # Professional commit
 
 # Docker
-docker-compose up -d                   # Start in Docker
+docker-compose up -d                   # Start full in Docker
+docker-compose -f docker-compose.lite.yml up -d  # Start lite
 ```
 
 ## Claude Acknowledgments
@@ -476,10 +741,12 @@ I, Claude, acknowledge that:
 8. I will **prefer specialized tools** over bash for file operations
 9. I will **not start/stop the frontend dev server** (user manages it)
 10. I will **build the frontend** before testing production mode
+11. I will **check lite mode compatibility** when modifying browser-related code
+12. I will **use the Makefile** for Docker operations when appropriate
 
 ---
 
-**Built with ❤️ by Nathan Wilbanks**
+**Built with care by Nathan Wilbanks**
 **Website**: https://agnt.gg
 **Twitter**: @agnt_gg
 **Discord**: https://discord.gg/agnt
